@@ -1,0 +1,861 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <title>SkyChain · On-Chain Flight Booking</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,300&family=Rajdhani:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.7.1/ethers.umd.min.js"></script>
+  <style>
+    :root{
+      --bg:#05080f;--deep:#070b16;--surf:#0d1220;--surf2:#111828;
+      --line:#1a2236;--line2:#243050;--txt:#e8eaf2;--muted:#4a5570;--dim:#0f1520;
+      --gold:#c9a84c;--gold2:#e8c87a;--sky:#4ab3e8;--sky2:#7dd4f8;
+      --green:#3dd68c;--red:#f04060;--purple:#8b5cf6;
+      --disp:'Cormorant Garamond',serif;--ui:'Rajdhani',sans-serif;
+    }
+    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+    html{scroll-behavior:smooth}
+    body{background:var(--bg);color:var(--txt);font-family:var(--ui);min-height:100vh;overflow-x:hidden;}
+    body::before{content:'';position:fixed;inset:0;pointer-events:none;z-index:0;
+      background-image:
+        radial-gradient(1px 1px at 10% 20%,rgba(255,255,255,.5) 0%,transparent 100%),
+        radial-gradient(1px 1px at 30% 65%,rgba(255,255,255,.3) 0%,transparent 100%),
+        radial-gradient(1px 1px at 52% 30%,rgba(255,255,255,.4) 0%,transparent 100%),
+        radial-gradient(1px 1px at 72% 75%,rgba(255,255,255,.2) 0%,transparent 100%),
+        radial-gradient(1px 1px at 88% 12%,rgba(255,255,255,.4) 0%,transparent 100%),
+        radial-gradient(1px 1px at 22% 48%,rgba(255,255,255,.3) 0%,transparent 100%),
+        radial-gradient(2px 2px at 43% 8%,rgba(74,179,232,.4) 0%,transparent 100%),
+        radial-gradient(2px 2px at 68% 88%,rgba(201,168,76,.3) 0%,transparent 100%);}
+    body::after{content:'';position:fixed;bottom:0;left:0;right:0;height:30vh;
+      background:linear-gradient(to top,rgba(74,179,232,.04) 0%,transparent 100%);
+      pointer-events:none;z-index:0;}
+    .page{position:relative;z-index:1;max-width:980px;margin:0 auto;padding:0 1rem 5rem;}
+
+    /* WALLET BAR */
+    .wbar{display:flex;align-items:center;justify-content:space-between;padding:.75rem 0;gap:.5rem;flex-wrap:wrap;}
+    .chain-pill{display:flex;align-items:center;gap:.5rem;font-size:.6rem;letter-spacing:.15em;color:var(--sky);text-transform:uppercase;}
+    .cpulse{width:6px;height:6px;border-radius:50%;background:var(--sky);animation:blink 2s infinite;}
+    .wbtn{background:rgba(201,168,76,.08);border:1px solid rgba(201,168,76,.2);border-radius:8px;
+      padding:.38rem .9rem;font-family:var(--ui);font-size:.62rem;font-weight:700;letter-spacing:.1em;
+      text-transform:uppercase;color:var(--gold);cursor:pointer;transition:all .15s;}
+    .wbtn:hover{background:rgba(201,168,76,.15);}
+    .wbtn.connected{color:var(--green);border-color:rgba(61,214,140,.25);background:rgba(61,214,140,.06);}
+    .waddr{font-size:.6rem;color:var(--muted);background:var(--dim);border:1px solid var(--line);
+      border-radius:5px;padding:.25rem .6rem;display:none;}
+
+    /* HEADER */
+    header{text-align:center;padding:1.5rem 0 1rem;animation:fadeD .6s ease both;}
+    .logo{display:flex;align-items:center;justify-content:center;gap:.75rem;margin-bottom:.75rem;}
+    .plane{font-size:2rem;filter:drop-shadow(0 0 16px rgba(74,179,232,.7));}
+    .brand{font-family:var(--disp);font-size:clamp(2.5rem,7vw,4.5rem);font-weight:300;letter-spacing:.2em;
+      text-transform:uppercase;background:linear-gradient(135deg,#fff 20%,var(--sky) 65%,var(--gold) 100%);
+      -webkit-background-clip:text;-webkit-text-fill-color:transparent;line-height:1;}
+    .brand-sub{font-size:.58rem;letter-spacing:.35em;color:var(--muted);text-transform:uppercase;
+      margin-top:.2rem;border-top:1px solid var(--line);padding-top:.4rem;}
+
+    /* ETH BAR */
+    .ethbar{display:flex;align-items:center;justify-content:center;gap:1.5rem;
+      padding:.4rem 0 .9rem;font-size:.6rem;color:var(--muted);letter-spacing:.07em;flex-wrap:wrap;}
+    .ev{color:var(--sky);font-weight:600;}
+
+    /* SEARCH CARD */
+    .scard{background:linear-gradient(135deg,var(--surf) 0%,var(--deep) 100%);
+      border:1px solid var(--line);border-radius:20px;padding:1.75rem 1.5rem;
+      margin:1.25rem 0;position:relative;overflow:hidden;animation:fadeU .5s .1s ease both;}
+    .scard::before{content:'';position:absolute;top:0;left:0;right:0;height:1px;
+      background:linear-gradient(90deg,transparent,var(--sky),var(--gold),transparent);}
+    .stitle{font-family:var(--disp);font-size:1.6rem;font-weight:300;letter-spacing:.08em;
+      text-align:center;margin-bottom:.6rem;color:var(--txt);}
+    .stitle em{color:var(--sky);font-style:italic;}
+    .tx-note{display:flex;align-items:center;gap:.5rem;justify-content:center;
+      font-size:.6rem;color:var(--muted);letter-spacing:.08em;margin-bottom:1.1rem;}
+    .tx-dot{width:5px;height:5px;border-radius:50%;background:var(--green);flex-shrink:0;}
+    .sgrid{display:grid;grid-template-columns:1fr 36px 1fr 1fr;gap:.65rem;align-items:end;}
+    .fld{display:flex;flex-direction:column;gap:.35rem;}
+    .fld label{font-size:.55rem;letter-spacing:.2em;color:var(--muted);text-transform:uppercase;font-weight:600;}
+    .fld input,.fld select{background:var(--bg);border:1px solid var(--line2);border-radius:10px;
+      padding:.72rem .95rem;color:var(--txt);font-family:var(--ui);font-size:.82rem;font-weight:500;
+      transition:border-color .2s,box-shadow .2s;width:100%;}
+    .fld input:focus,.fld select:focus{outline:none;border-color:var(--sky);box-shadow:0 0 0 3px rgba(74,179,232,.07);}
+    .fld input::placeholder{color:var(--muted);}
+    .swap{background:var(--dim);border:1px solid var(--line2);border-radius:50%;width:36px;height:36px;
+      display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:.9rem;
+      transition:all .2s;align-self:flex-end;flex-shrink:0;}
+    .swap:hover{background:rgba(74,179,232,.1);border-color:var(--sky);transform:rotate(180deg);}
+    .sbtn{width:100%;margin-top:.8rem;background:linear-gradient(135deg,var(--sky) 0%,#2285b8 100%);
+      color:#fff;border:none;border-radius:12px;padding:.9rem;font-family:var(--ui);font-size:.72rem;
+      font-weight:700;letter-spacing:.15em;text-transform:uppercase;cursor:pointer;
+      box-shadow:0 4px 20px rgba(74,179,232,.2);transition:opacity .15s,transform .15s;}
+    .sbtn:hover{opacity:.88;transform:translateY(-1px);}
+    .sbtn:active{transform:scale(.98);}
+    .sbtn:disabled{background:var(--line2);color:var(--muted);box-shadow:none;transform:none;cursor:not-allowed;}
+    .errmsg{color:var(--red);font-size:.67rem;text-align:center;margin-top:.5rem;display:none;}
+
+    /* TX STATUS BAR */
+    .txbar{display:none;align-items:center;gap:.75rem;background:rgba(61,214,140,.06);
+      border:1px solid rgba(61,214,140,.15);border-radius:10px;padding:.65rem 1rem;
+      margin-bottom:1rem;font-size:.65rem;color:var(--green);letter-spacing:.06em;}
+    .txbar.show{display:flex;}
+    .txbar.pending{color:var(--sky);background:rgba(74,179,232,.06);border-color:rgba(74,179,232,.15);}
+    .txbar.error{color:var(--red);background:rgba(240,64,96,.06);border-color:rgba(240,64,96,.15);}
+    .txspin{width:14px;height:14px;border:1.5px solid currentColor;border-top-color:transparent;
+      border-radius:50%;animation:spin .6s linear infinite;flex-shrink:0;}
+    .txlink{color:inherit;text-decoration:underline;opacity:.7;margin-left:auto;font-size:.58rem;cursor:pointer;}
+
+    /* TABS */
+    .tabs{display:flex;gap:.4rem;border-bottom:1px solid var(--line);margin-bottom:1.25rem;}
+    .tab{background:transparent;border:none;padding:.55rem 1.1rem .65rem;font-family:var(--ui);
+      font-size:.68rem;font-weight:600;letter-spacing:.1em;text-transform:uppercase;
+      color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;transition:all .2s;}
+    .tab.on{color:var(--sky);border-bottom-color:var(--sky);}
+    .tab:hover:not(.on){color:var(--txt);}
+
+    /* LOADER */
+    #loader{display:none;text-align:center;padding:2.5rem;}
+    .spin{width:36px;height:36px;border:2px solid var(--line2);border-top-color:var(--sky);
+      border-radius:50%;margin:0 auto .9rem;animation:spin .65s linear infinite;}
+    .lmsg{font-size:.65rem;letter-spacing:.18em;color:var(--muted);text-transform:uppercase;}
+    .lsub{font-size:.58rem;color:var(--dim);margin-top:.3rem;}
+
+    /* RESULTS */
+    #results-sec{display:none;}
+    .rhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;flex-wrap:wrap;gap:.5rem;}
+    .rtitle{font-family:var(--disp);font-size:1.4rem;font-weight:300;letter-spacing:.06em;}
+    .rcount{font-size:.62rem;letter-spacing:.12em;color:var(--muted);text-transform:uppercase;}
+    .sortbar{display:flex;gap:.4rem;flex-wrap:wrap;}
+    .srtbtn{background:var(--surf);border:1px solid var(--line);border-radius:5px;padding:.28rem .65rem;
+      font-family:var(--ui);font-size:.58rem;font-weight:600;letter-spacing:.1em;text-transform:uppercase;
+      color:var(--muted);cursor:pointer;transition:all .15s;}
+    .srtbtn.on{background:rgba(74,179,232,.08);border-color:rgba(74,179,232,.3);color:var(--sky);}
+    .flist{display:flex;flex-direction:column;gap:.7rem;}
+
+    /* FLIGHT CARD */
+    .fc{background:var(--surf);border:1px solid var(--line);border-radius:14px;padding:1.1rem 1.3rem;
+      display:grid;grid-template-columns:76px 1fr auto auto;gap:.9rem;align-items:center;
+      transition:border-color .2s,box-shadow .2s,transform .15s;cursor:pointer;animation:fadeU .3s ease both;}
+    .fc:hover{border-color:var(--line2);box-shadow:0 4px 24px rgba(0,0,0,.3);transform:translateY(-1px);}
+    .fc.sel{border-color:rgba(74,179,232,.4);box-shadow:0 0 0 1px rgba(74,179,232,.2),0 4px 20px rgba(74,179,232,.1);}
+    .al-col{text-align:center;}
+    .al-ico{width:38px;height:38px;border-radius:9px;background:var(--dim);border:1px solid var(--line);
+      display:flex;align-items:center;justify-content:center;font-size:1.1rem;margin:0 auto .25rem;}
+    .al-name{font-size:.55rem;color:var(--muted);line-height:1.3;text-align:center;}
+    .al-num{font-size:.6rem;color:var(--txt);font-weight:600;letter-spacing:.06em;}
+    .rt-col{}
+    .rt-row{display:flex;align-items:center;gap:.65rem;margin-bottom:.35rem;}
+    .iata{font-family:var(--disp);font-size:1.9rem;font-weight:600;letter-spacing:.04em;color:var(--txt);line-height:1;}
+    .rtline{flex:1;height:1px;background:linear-gradient(90deg,var(--line2),var(--sky),var(--line2));position:relative;}
+    .rtline::after{content:'✈';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+      font-size:.65rem;color:var(--sky);background:var(--surf);padding:0 .2rem;}
+    .rt-times{display:flex;justify-content:space-between;font-size:.6rem;color:var(--muted);}
+    .rt-dur{text-align:center;font-size:.58rem;color:var(--sky);letter-spacing:.07em;text-transform:uppercase;}
+    .cab-col{text-align:center;}
+    .cbadge{display:inline-block;border-radius:5px;padding:.2rem .5rem;font-size:.55rem;
+      font-weight:700;letter-spacing:.1em;text-transform:uppercase;margin-bottom:.25rem;}
+    .eco{background:rgba(61,214,140,.1);border:1px solid rgba(61,214,140,.2);color:var(--green);}
+    .biz{background:rgba(74,179,232,.1);border:1px solid rgba(74,179,232,.2);color:var(--sky);}
+    .fst{background:rgba(201,168,76,.1);border:1px solid rgba(201,168,76,.2);color:var(--gold);}
+    .seats-l{font-size:.57rem;color:var(--muted);}
+    .pr-col{text-align:right;min-width:90px;}
+    .pr-eth{font-family:var(--disp);font-size:1.3rem;font-weight:600;color:var(--txt);}
+    .pr-usd{font-size:.58rem;color:var(--muted);margin-top:.08rem;}
+    .bkbtn{display:block;margin-top:.45rem;background:linear-gradient(135deg,var(--sky),#2285b8);
+      color:#fff;border:none;border-radius:7px;padding:.36rem .8rem;
+      font-family:var(--ui);font-size:.58rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;
+      cursor:pointer;width:100%;transition:opacity .15s;}
+    .bkbtn:hover{opacity:.85;}
+
+    /* DETAIL */
+    .detail{background:var(--deep);border:1px solid rgba(74,179,232,.18);border-radius:14px;
+      padding:1.4rem;margin-top:.5rem;animation:fadeU .3s ease both;}
+    .dg{display:grid;grid-template-columns:1fr 1fr;gap:1.3rem;margin-bottom:1.3rem;}
+    .dsec h4{font-size:.57rem;letter-spacing:.2em;color:var(--muted);text-transform:uppercase;
+      margin-bottom:.7rem;padding-bottom:.35rem;border-bottom:1px solid var(--line);}
+    .dr{display:flex;justify-content:space-between;font-size:.72rem;color:var(--muted);margin-bottom:.38rem;}
+    .dr span{color:var(--txt);font-weight:500;}
+    .seat-row{display:flex;align-items:center;gap:.7rem;margin-bottom:1rem;}
+    .seat-lbl{font-size:.62rem;letter-spacing:.1em;color:var(--muted);text-transform:uppercase;flex:1;}
+    .seat-ctrl{display:flex;align-items:center;gap:.5rem;}
+    .sc-btn{width:30px;height:30px;background:var(--surf2);border:1px solid var(--line2);
+      border-radius:6px;font-size:.95rem;color:var(--txt);cursor:pointer;
+      display:flex;align-items:center;justify-content:center;transition:all .15s;}
+    .sc-btn:hover{background:rgba(74,179,232,.1);border-color:var(--sky);}
+    .sc-num{font-family:var(--disp);font-size:1.3rem;font-weight:600;color:var(--txt);min-width:22px;text-align:center;}
+    .bsites-title{font-size:.57rem;letter-spacing:.2em;color:var(--muted);text-transform:uppercase;margin-bottom:.7rem;}
+    .bsites{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:.5rem;margin-bottom:1.1rem;}
+    .bsite{background:var(--surf);border:1px solid var(--line);border-radius:9px;
+      padding:.65rem .9rem;text-align:center;text-decoration:none;display:block;transition:all .15s;}
+    .bsite:hover{border-color:var(--gold);box-shadow:0 2px 12px rgba(201,168,76,.12);}
+    .bs-name{font-size:.68rem;font-weight:600;color:var(--txt);letter-spacing:.04em;display:block;}
+    .bs-note{font-size:.55rem;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin-top:.12rem;display:block;}
+    .chain-book-btn{width:100%;background:linear-gradient(135deg,var(--gold) 0%,#a07a2a 100%);
+      color:#000;border:none;border-radius:12px;padding:.95rem;font-family:var(--ui);font-size:.72rem;
+      font-weight:700;letter-spacing:.15em;text-transform:uppercase;cursor:pointer;
+      box-shadow:0 4px 20px rgba(201,168,76,.22);transition:opacity .15s,transform .15s;}
+    .chain-book-btn:hover{opacity:.88;transform:translateY(-1px);}
+    .chain-book-btn:disabled{background:var(--line2);color:var(--muted);box-shadow:none;transform:none;cursor:not-allowed;}
+
+    /* MY BOOKINGS / HISTORY */
+    #bk-sec,#hist-sec{display:none;}
+    .bkcard{background:var(--surf);border:1px solid var(--line);border-radius:12px;
+      padding:1rem 1.2rem;margin-bottom:.6rem;display:flex;align-items:center;gap:.9rem;flex-wrap:wrap;}
+    .bkst{border-radius:5px;padding:.18rem .5rem;font-size:.55rem;font-weight:700;
+      letter-spacing:.1em;text-transform:uppercase;flex-shrink:0;}
+    .bkst-ok{background:rgba(61,214,140,.1);border:1px solid rgba(61,214,140,.2);color:var(--green);}
+    .bkst-no{background:rgba(240,64,96,.1);border:1px solid rgba(240,64,96,.2);color:var(--red);}
+    .bkrt{flex:1;min-width:110px;}
+    .bkrt-t{font-family:var(--disp);font-size:1rem;letter-spacing:.06em;}
+    .bkrt-m{font-size:.6rem;color:var(--muted);}
+    .bkpr-v{font-size:.85rem;color:var(--txt);font-weight:600;}
+    .cxbtn{background:transparent;border:1px solid rgba(240,64,96,.3);border-radius:5px;
+      padding:.28rem .65rem;font-family:var(--ui);font-size:.55rem;font-weight:600;
+      letter-spacing:.1em;text-transform:uppercase;color:var(--red);cursor:pointer;transition:all .15s;}
+    .cxbtn:hover{background:rgba(240,64,96,.08);}
+    .nores{text-align:center;padding:2.5rem 1rem;color:var(--muted);
+      font-family:var(--disp);font-size:1.1rem;font-style:italic;}
+    .nores small{display:block;font-family:var(--ui);font-size:.62rem;margin-top:.5rem;letter-spacing:.1em;}
+
+    /* TOAST */
+    .toast{position:fixed;bottom:1.5rem;right:1.25rem;background:var(--surf);border:1px solid var(--line2);
+      border-radius:10px;padding:.7rem 1.1rem;font-size:.7rem;color:var(--txt);
+      box-shadow:0 8px 32px rgba(0,0,0,.4);z-index:999;opacity:0;transform:translateY(10px);
+      transition:all .3s ease;pointer-events:none;max-width:280px;line-height:1.5;}
+    .toast.show{opacity:1;transform:translateY(0);}
+    .toast.ok{border-left:3px solid var(--green);}
+    .toast.err{border-left:3px solid var(--red);}
+    .toast.inf{border-left:3px solid var(--sky);}
+
+    @keyframes fadeD{from{opacity:0;transform:translateY(-12px)}to{opacity:1;transform:translateY(0)}}
+    @keyframes fadeU{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+    @keyframes spin{to{transform:rotate(360deg)}}
+    @keyframes blink{0%,100%{opacity:1}50%{opacity:.25}}
+
+    @media(max-width:640px){
+      .sgrid{grid-template-columns:1fr 1fr;}
+      .swap{display:none;}
+      .fc{grid-template-columns:1fr 1fr;grid-template-rows:auto auto;}
+      .pr-col{text-align:left;}
+      .dg{grid-template-columns:1fr;}
+      .iata{font-size:1.5rem;}
+    }
+    @media(max-width:380px){
+      .sgrid{grid-template-columns:1fr;}
+      .brand{font-size:2.2rem;}
+    }
+  </style>
+</head>
+<body>
+<div class="page">
+
+  <div class="wbar">
+    <div class="chain-pill"><span class="cpulse"></span>Base Mainnet · Chain 8453</div>
+    <div style="display:flex;align-items:center;gap:.5rem;">
+      <span class="waddr" id="waddr"></span>
+      <button class="wbtn" id="wbtn" onclick="connectWallet()">Connect Wallet</button>
+    </div>
+  </div>
+
+  <header>
+    <div class="logo">
+      <span class="plane">✈</span>
+      <div>
+        <div class="brand">SkyChain</div>
+        <div class="brand-sub">On-Chain Flight Booking · Base Network</div>
+      </div>
+    </div>
+  </header>
+
+  <div class="ethbar">
+    <span>ETH <span class="ev" id="eth-p">Loading…</span></span>
+    <span>Network <span class="ev">Base Mainnet</span></span>
+    <span>Searches on-chain <span class="ev" id="total-searches">0</span></span>
+  </div>
+
+  <div class="scard">
+    <div class="stitle">Where do you want to <em>fly?</em></div>
+    <div class="tx-note">
+      <span class="tx-dot"></span>
+      Every search writes a transaction on Base blockchain
+    </div>
+    <div class="sgrid">
+      <div class="fld">
+        <label>From</label>
+        <input type="text" id="orig" placeholder="City or IATA · e.g. JFK" autocomplete="off"/>
+      </div>
+      <button class="swap" onclick="swapR()" title="Swap">⇄</button>
+      <div class="fld">
+        <label>To</label>
+        <input type="text" id="dest" placeholder="City or IATA · e.g. LHR" autocomplete="off"/>
+      </div>
+      <div class="fld">
+        <label>Date</label>
+        <input type="date" id="tdate"/>
+      </div>
+    </div>
+    <p class="errmsg" id="err"></p>
+    <button class="sbtn" id="sbtn" onclick="doSearch()">Search &amp; Record on Base →</button>
+  </div>
+
+  <div class="txbar" id="txbar">
+    <span class="txspin" id="txspin"></span>
+    <span id="txmsg">Submitting to Base…</span>
+    <a class="txlink" id="txlink" target="_blank" style="display:none">View on Basescan ↗</a>
+  </div>
+
+  <div class="tabs">
+    <button class="tab on" id="tab-s" onclick="showTab('s')">Available Flights</button>
+    <button class="tab"    id="tab-b" onclick="showTab('b')">My Bookings</button>
+    <button class="tab"    id="tab-h" onclick="showTab('h')">Search History</button>
+  </div>
+
+  <div id="loader">
+    <div class="spin"></div>
+    <p class="lmsg" id="lmsg">Writing search to Base blockchain…</p>
+    <p class="lsub" id="lsub">Please confirm in MetaMask</p>
+  </div>
+
+  <div id="results-sec">
+    <div class="rhead">
+      <div>
+        <div class="rtitle" id="rtitle">Flights</div>
+        <div class="rcount" id="rcount"></div>
+      </div>
+      <div class="sortbar">
+        <button class="srtbtn on" id="sort-price"    onclick="doSort('price')">Price ↑</button>
+        <button class="srtbtn"    id="sort-time"      onclick="doSort('time')">Departure</button>
+        <button class="srtbtn"    id="sort-dur"       onclick="doSort('dur')">Duration</button>
+      </div>
+    </div>
+    <div class="flist" id="flist"></div>
+    <div id="detail-wrap"></div>
+  </div>
+
+  <div id="bk-sec"><div id="bk-list"></div></div>
+  <div id="hist-sec"><div id="hist-list"></div></div>
+
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+// ═══════════════════════════════════════════════════════
+//  CONFIG — paste your deployed contract address here
+// ═══════════════════════════════════════════════════════
+const CONTRACT_ADDR = "0x1596519eEc3CE5E920288711Dbd5FE591b3C32F9";
+const BASE_CHAIN_ID = "0x2105"; // 8453
+const BASESCAN      = "https://basescan.org";
+
+const ABI = [
+  "function search(string origin,string dest,uint256 date) payable returns(uint256)",
+  "function getFlightsByRoute(string origin,string dest,uint256 date) view returns(tuple(uint256 id,string fn,string origin,string dest,string airline,string cabin,uint256 dep,uint256 arr,uint256 price,uint256 seatsLeft,bool active)[])",
+  "function getAllActive() view returns(tuple(uint256 id,string fn,string origin,string dest,string airline,string cabin,uint256 dep,uint256 arr,uint256 price,uint256 seatsLeft,bool active)[])",
+  "function book(uint256 fid,uint8 seats) payable returns(uint256)",
+  "function cancelBooking(uint256 bid) external",
+  "function getMyBookings() view returns(tuple(uint256 bid,uint256 fid,uint256 paid,uint256 time,uint8 seats,bool confirmed,string cabin)[])",
+  "function getMySearches() view returns(tuple(uint256 sid,string origin,string dest,uint256 date,uint256 time,uint256 found)[])",
+  "function getStats() view returns(uint256,uint256,uint256,uint256)",
+];
+
+// ═══════════════════════════════════════════════════════
+//  LOOKUP TABLES
+// ═══════════════════════════════════════════════════════
+const CITY2IATA={
+  "new york":"JFK","london":"LHR","dubai":"DXB","singapore":"SIN","paris":"CDG",
+  "tokyo":"NRT","los angeles":"LAX","frankfurt":"FRA","amsterdam":"AMS","sydney":"SYD",
+  "hong kong":"HKG","bangkok":"BKK","istanbul":"IST","miami":"MIA","chicago":"ORD",
+  "toronto":"YYZ","madrid":"MAD","rome":"FCO","beijing":"PEK","shanghai":"PVG",
+  "mumbai":"BOM","delhi":"DEL","doha":"DOH","abu dhabi":"AUH","cairo":"CAI",
+};
+const IATA2CITY={
+  JFK:"New York",LHR:"London",DXB:"Dubai",SIN:"Singapore",CDG:"Paris",
+  NRT:"Tokyo",LAX:"Los Angeles",FRA:"Frankfurt",AMS:"Amsterdam",SYD:"Sydney",
+  HKG:"Hong Kong",BKK:"Bangkok",IST:"Istanbul",MIA:"Miami",ORD:"Chicago",
+  YYZ:"Toronto",MAD:"Madrid",FCO:"Rome",PEK:"Beijing",PVG:"Shanghai",
+  BOM:"Mumbai",DEL:"Delhi",DOH:"Doha",AUH:"Abu Dhabi",CAI:"Cairo",
+};
+const AL_EMO={
+  "British Airways":"🇬🇧","American Airlines":"🇺🇸","Virgin Atlantic":"💜",
+  "Emirates":"🇦🇪","Singapore Air":"🇸🇬","Air France":"🇫🇷","Delta":"🔵",
+  "ANA":"⬜","Japan Airlines":"🔴","Lufthansa":"🟡","Qatar Airways":"🟣",
+  "Etihad":"🟤","United":"⚫","Turkish Airlines":"🔶",
+};
+const BSITES=[
+  {n:"Google Flights",u:"https://flights.google.com"},
+  {n:"Skyscanner",    u:"https://skyscanner.com"},
+  {n:"Kayak",         u:"https://kayak.com"},
+  {n:"Expedia",       u:"https://expedia.com"},
+  {n:"Momondo",       u:"https://momondo.com"},
+  {n:"Booking.com",   u:"https://booking.com/flights"},
+];
+
+// Demo flights — shown before contract is deployed
+const DEMO = [
+  {id:1, flightNumber:"BA0117",origin:"JFK",destination:"LHR",dep:8,  arr:16, priceEth:0.05, seats:180,booked:45, airline:"British Airways", cabin:"economy"},
+  {id:2, flightNumber:"AA0100",origin:"JFK",destination:"LHR",dep:14, arr:22, priceEth:0.08, seats:40, booked:28, airline:"American Airlines",cabin:"business"},
+  {id:3, flightNumber:"VS0003",origin:"JFK",destination:"LHR",dep:20, arr:4,  priceEth:0.15, seats:12, booked:3,  airline:"Virgin Atlantic",  cabin:"first"},
+  {id:4, flightNumber:"EK0004",origin:"LHR",destination:"DXB",dep:9,  arr:17, priceEth:0.04, seats:350,booked:210,airline:"Emirates",          cabin:"economy"},
+  {id:5, flightNumber:"EK0006",origin:"LHR",destination:"DXB",dep:22, arr:6,  priceEth:0.09, seats:60, booked:22, airline:"Emirates",          cabin:"business"},
+  {id:6, flightNumber:"SQ0498",origin:"DXB",destination:"SIN",dep:2,  arr:14, priceEth:0.06, seats:300,booked:180,airline:"Singapore Air",     cabin:"economy"},
+  {id:7, flightNumber:"EK0346",origin:"DXB",destination:"SIN",dep:14, arr:2,  priceEth:0.11, seats:80, booked:20, airline:"Emirates",          cabin:"business"},
+  {id:8, flightNumber:"AF0011",origin:"JFK",destination:"CDG",dep:10, arr:18, priceEth:0.045,seats:220,booked:110,airline:"Air France",        cabin:"economy"},
+  {id:9, flightNumber:"DL0402",origin:"JFK",destination:"CDG",dep:18, arr:8,  priceEth:0.075,seats:160,booked:90, airline:"Delta",             cabin:"business"},
+  {id:10,flightNumber:"SQ0634",origin:"SIN",destination:"NRT",dep:7,  arr:15, priceEth:0.035,seats:280,booked:140,airline:"Singapore Air",     cabin:"economy"},
+  {id:11,flightNumber:"NH0006",origin:"LAX",destination:"NRT",dep:11, arr:5,  priceEth:0.055,seats:250,booked:140,airline:"ANA",               cabin:"economy"},
+  {id:12,flightNumber:"JL0062",origin:"LAX",destination:"NRT",dep:22, arr:16, priceEth:0.095,seats:100,booked:55, airline:"Japan Airlines",    cabin:"business"},
+  {id:13,flightNumber:"EK0202",origin:"DXB",destination:"JFK",dep:8,  arr:16, priceEth:0.065,seats:400,booked:280,airline:"Emirates",          cabin:"economy"},
+  {id:14,flightNumber:"LH0400",origin:"FRA",destination:"JFK",dep:10, arr:19, priceEth:0.055,seats:300,booked:160,airline:"Lufthansa",         cabin:"economy"},
+  {id:15,flightNumber:"LH0402",origin:"FRA",destination:"JFK",dep:14, arr:23, priceEth:0.10, seats:80, booked:40, airline:"Lufthansa",         cabin:"business"},
+  {id:16,flightNumber:"QR0002",origin:"LHR",destination:"DOH",dep:7,  arr:14, priceEth:0.035,seats:380,booked:200,airline:"Qatar Airways",     cabin:"economy"},
+  {id:17,flightNumber:"QR0004",origin:"LHR",destination:"DOH",dep:20, arr:3,  priceEth:0.08, seats:70, booked:22, airline:"Qatar Airways",     cabin:"business"},
+  {id:18,flightNumber:"TK0012",origin:"IST",destination:"JFK",dep:9,  arr:18, priceEth:0.045,seats:350,booked:190,airline:"Turkish Airlines",  cabin:"economy"},
+  {id:19,flightNumber:"UA0001",origin:"ORD",destination:"LHR",dep:16, arr:8,  priceEth:0.06, seats:260,booked:130,airline:"United",            cabin:"economy"},
+  {id:20,flightNumber:"EY0025",origin:"LHR",destination:"AUH",dep:11, arr:21, priceEth:0.04, seats:320,booked:170,airline:"Etihad",            cabin:"economy"},
+];
+
+// ═══════════════════════════════════════════════════════
+//  STATE
+// ═══════════════════════════════════════════════════════
+let provider=null,signer=null,contract=null,walletAddr=null;
+let allFlights=[],selFlight=null,selSeats=1,ethUsd=3200,sortKey="price";
+let searchCount=0;
+
+// ═══════════════════════════════════════════════════════
+//  INIT
+// ═══════════════════════════════════════════════════════
+window.addEventListener('DOMContentLoaded',()=>{
+  const tm=new Date(); tm.setDate(tm.getDate()+1);
+  document.getElementById('tdate').value=tm.toISOString().split('T')[0];
+  fetchEthPrice();
+  if(window.ethereum?.selectedAddress) connectWallet(true);
+});
+
+async function fetchEthPrice(){
+  try{
+    const r=await fetch('https://api.coingecko.com/api/v3/simple/price?ids=ethereum&vs_currencies=usd');
+    const d=await r.json();
+    ethUsd=d.ethereum?.usd||3200;
+    document.getElementById('eth-p').textContent='$'+ethUsd.toLocaleString();
+  }catch{ document.getElementById('eth-p').textContent='~$3,200'; }
+}
+
+// ═══════════════════════════════════════════════════════
+//  WALLET
+// ═══════════════════════════════════════════════════════
+async function connectWallet(silent=false){
+  if(!window.ethereum){ if(!silent) showToast('Install MetaMask to use on-chain features','err'); return; }
+  try{
+    provider=new ethers.BrowserProvider(window.ethereum);
+    try{
+      await window.ethereum.request({method:'wallet_switchEthereumChain',params:[{chainId:BASE_CHAIN_ID}]});
+    }catch(se){
+      if(se.code===4902){
+        await window.ethereum.request({method:'wallet_addEthereumChain',params:[{
+          chainId:BASE_CHAIN_ID,chainName:'Base',
+          nativeCurrency:{name:'Ether',symbol:'ETH',decimals:18},
+          rpcUrls:['https://mainnet.base.org'],
+          blockExplorerUrls:['https://basescan.org']
+        }]});
+      }
+    }
+    const accounts=await provider.send('eth_requestAccounts',[]);
+    walletAddr=accounts[0];
+    signer=await provider.getSigner();
+    if(CONTRACT_ADDR) contract=new ethers.Contract(CONTRACT_ADDR,ABI,signer);
+    document.getElementById('wbtn').textContent='Connected ✓';
+    document.getElementById('wbtn').classList.add('connected');
+    document.getElementById('waddr').style.display='';
+    document.getElementById('waddr').textContent=walletAddr.slice(0,6)+'…'+walletAddr.slice(-4);
+    if(!silent) showToast('Wallet connected to Base ✓','ok');
+    loadStats();
+  }catch(e){ if(!silent) showToast('Connection cancelled','err'); }
+}
+
+async function loadStats(){
+  if(!contract) return;
+  try{ const s=await contract.getStats(); document.getElementById('total-searches').textContent=s[2].toString(); }catch{}
+}
+
+// ═══════════════════════════════════════════════════════
+//  HELPERS
+// ═══════════════════════════════════════════════════════
+function toIATA(raw){
+  const s=raw.trim();
+  if(/^[A-Z]{3}$/.test(s)) return s;
+  return CITY2IATA[s.toLowerCase()]||s.toUpperCase().slice(0,3);
+}
+function cityName(c){ return IATA2CITY[c]||c; }
+function swapR(){ const o=document.getElementById('orig'),d=document.getElementById('dest'); [o.value,d.value]=[d.value,o.value]; }
+function fmtDur(s){ return Math.floor(s/3600)+'h '+Math.floor((s%3600)/60)+'m'; }
+function fmtTime(ts){ return new Date(ts*1000).toLocaleTimeString('en',{hour:'2-digit',minute:'2-digit'}); }
+
+// ═══════════════════════════════════════════════════════
+//  SEARCH — writes Base tx
+// ═══════════════════════════════════════════════════════
+async function doSearch(){
+  const origRaw=document.getElementById('orig').value.trim();
+  const destRaw=document.getElementById('dest').value.trim();
+  const dateVal=document.getElementById('tdate').value;
+  const errEl=document.getElementById('err');
+  errEl.style.display='none';
+
+  if(!origRaw||!destRaw||!dateVal){ errEl.textContent='Please fill in all fields'; errEl.style.display='block'; return; }
+  const orig=toIATA(origRaw), dest=toIATA(destRaw);
+  if(orig===dest){ errEl.textContent='Origin and destination cannot be the same'; errEl.style.display='block'; return; }
+
+  if(!walletAddr){ showToast('Connecting wallet — every search records a Base transaction','inf'); await connectWallet(); if(!walletAddr) return; }
+
+  const travelTs=Math.floor(new Date(dateVal).getTime()/1000);
+  setLoad(true);
+  showTxBar('pending','Confirm search in MetaMask…');
+
+  try{
+    let flights=[];
+
+    if(contract && CONTRACT_ADDR){
+      // ── REAL ON-CHAIN SEARCH ──────────────────────────
+      document.getElementById('lmsg').textContent='Writing search to Base blockchain…';
+      document.getElementById('lsub').textContent='Please confirm the transaction in MetaMask';
+      const tx=await contract.search(orig,dest,travelTs);
+      showTxBar('pending','Transaction submitted — waiting for confirmation…');
+      document.getElementById('txlink').href=BASESCAN+'/tx/'+tx.hash;
+      document.getElementById('txlink').style.display='';
+      const receipt=await tx.wait();
+
+      let searchId='?';
+      for(const log of receipt.logs){
+        try{ const p=contract.interface.parseLog(log); if(p?.name==='FlightSearched') searchId=p.args.searchId.toString(); }catch{}
+      }
+      showTxBar('ok',`Search #${searchId} recorded on Base ✓`);
+      document.getElementById('txlink').href=BASESCAN+'/tx/'+receipt.hash;
+      document.getElementById('txlink').style.display='';
+
+      const res=await contract.getAllActive();
+      const dayStart=(travelTs/86400|0)*86400, dayEnd=dayStart+86400;
+      flights=res.filter(f=>f.origin===orig&&f.destination===dest&&f.active&&Number(f.departureTime)>=dayStart&&Number(f.departureTime)<dayEnd).map(parseOnchainFlight);
+      searchCount=Number(searchId);
+      document.getElementById('total-searches').textContent=searchCount;
+
+    } else {
+      // ── DEMO: send self-tx as on-chain search record ──
+      document.getElementById('lmsg').textContent='Recording search on Base…';
+      document.getElementById('lsub').textContent='Please confirm in MetaMask';
+      if(signer){
+        try{
+          const data=ethers.hexlify(ethers.toUtf8Bytes(JSON.stringify({app:"skychain",from:orig,to:dest,date:dateVal}))).slice(0,202);
+          const tx=await signer.sendTransaction({to:walletAddr,value:0n,data});
+          showTxBar('pending','Transaction submitted…');
+          document.getElementById('txlink').href=BASESCAN+'/tx/'+tx.hash;
+          document.getElementById('txlink').style.display='';
+          await tx.wait();
+          searchCount++;
+          document.getElementById('total-searches').textContent=searchCount;
+          showTxBar('ok','Search recorded on Base ✓  |  '+tx.hash.slice(0,14)+'…');
+          document.getElementById('txlink').href=BASESCAN+'/tx/'+tx.hash;
+        }catch(e){ showTxBar('ok','Search logged in demo mode'); }
+      }
+      // Filter demo flights
+      flights=DEMO.filter(f=>f.origin===orig&&f.destination===dest).map(f=>demoBuildFlight(f,travelTs));
+    }
+
+    allFlights=flights;
+    renderResults(orig,dest,dateVal,flights);
+    showTab('s');
+  }catch(e){
+    console.error(e);
+    showTxBar('error','Failed: '+(e.reason||e.message?.slice(0,60)||'Unknown'));
+    showToast('Search failed. Check MetaMask.','err');
+  }
+  setLoad(false);
+}
+
+function parseOnchainFlight(f){
+  const dep=Number(f.dep),arr=Number(f.arr);
+  return{id:Number(f.id),flightNumber:f.fn,origin:f.origin,destination:f.dest,
+    departureTime:dep,arrivalTime:arr,duration:arr-dep,
+    priceEth:parseFloat(ethers.formatEther(f.price)),
+    seatsTotal:Number(f.seatsLeft)+1,seatsBooked:0,airline:f.airline,cabin:f.cabin};
+}
+
+function demoBuildFlight(f,travelTs){
+  const base=(travelTs/86400|0)*86400;
+  const dep=base+f.dep*3600, arr=base+f.arr*3600+(f.arr<f.dep?86400:0);
+  return{id:f.id,flightNumber:f.flightNumber,origin:f.origin,destination:f.destination,
+    departureTime:dep,arrivalTime:arr,duration:arr-dep,
+    priceEth:f.priceEth,seatsTotal:f.seats,seatsBooked:f.booked,airline:f.airline,cabin:f.cabin};
+}
+
+// ═══════════════════════════════════════════════════════
+//  RENDER RESULTS
+// ═══════════════════════════════════════════════════════
+function renderResults(orig,dest,dateVal,flights){
+  document.getElementById('results-sec').style.display='';
+  document.getElementById('rtitle').textContent=`${cityName(orig)} (${orig}) → ${cityName(dest)} (${dest})`;
+  document.getElementById('rcount').textContent=`${flights.length} flight${flights.length!==1?'s':''} · ${new Date(dateVal+'T12:00:00').toLocaleDateString('en',{weekday:'long',month:'short',day:'numeric'})}`;
+  sortAndRender();
+}
+
+function doSort(k){
+  sortKey=k;
+  document.querySelectorAll('.srtbtn').forEach(b=>b.classList.remove('on'));
+  document.getElementById('sort-'+k).classList.add('on');
+  sortAndRender();
+}
+
+function sortAndRender(){
+  const arr=[...allFlights];
+  if(sortKey==='price') arr.sort((a,b)=>a.priceEth-b.priceEth);
+  if(sortKey==='time')  arr.sort((a,b)=>a.departureTime-b.departureTime);
+  if(sortKey==='dur')   arr.sort((a,b)=>a.duration-b.duration);
+
+  const el=document.getElementById('flist');
+  el.innerHTML='';
+  document.getElementById('detail-wrap').innerHTML='';
+  selFlight=null;
+
+  if(!arr.length){
+    el.innerHTML='<div class="nores">No flights found for this route &amp; date<small>Try a different date or nearby airports</small></div>';
+    return;
+  }
+
+  arr.forEach((f,i)=>{
+    const card=document.createElement('div');
+    card.className='fc'; card.dataset.id=f.id; card.style.animationDelay=(i*.04)+'s';
+    const cabC=f.cabin==='economy'?'eco':f.cabin==='business'?'biz':'fst';
+    const seatsLeft=f.seatsTotal-f.seatsBooked;
+    card.innerHTML=`
+      <div class="al-col">
+        <div class="al-ico">${AL_EMO[f.airline]||'✈'}</div>
+        <div class="al-name">${f.airline}</div>
+        <div class="al-num">${f.flightNumber}</div>
+      </div>
+      <div class="rt-col">
+        <div class="rt-row">
+          <span class="iata">${f.origin}</span>
+          <div class="rtline"></div>
+          <span class="iata">${f.destination}</span>
+        </div>
+        <div class="rt-times">
+          <span>${fmtTime(f.departureTime)}</span>
+          <span class="rt-dur">${fmtDur(f.duration)}</span>
+          <span>${fmtTime(f.arrivalTime)}</span>
+        </div>
+      </div>
+      <div class="cab-col">
+        <div class="cbadge ${cabC}">${f.cabin}</div>
+        <div class="seats-l">${seatsLeft} seats left</div>
+      </div>
+      <div class="pr-col">
+        <div class="pr-eth">${f.priceEth.toFixed(4)} ETH</div>
+        <div class="pr-usd">~$${Math.round(f.priceEth*ethUsd).toLocaleString()}</div>
+        <button class="bkbtn" onclick="event.stopPropagation();openDetail(${f.id})">Book →</button>
+      </div>`;
+    card.addEventListener('click',()=>toggleDetail(f.id));
+    el.appendChild(card);
+  });
+}
+
+// ═══════════════════════════════════════════════════════
+//  DETAIL PANEL
+// ═══════════════════════════════════════════════════════
+function toggleDetail(id){ if(selFlight?.id===id){ closeDetail(); return; } openDetail(id); }
+
+function openDetail(id){
+  const f=allFlights.find(x=>x.id===id); if(!f) return;
+  selFlight=f; selSeats=1;
+  document.querySelectorAll('.fc').forEach(c=>c.classList.toggle('sel',+c.dataset.id===id));
+  const dep=new Date(f.departureTime*1000),arr=new Date(f.arrivalTime*1000);
+  const cabC=f.cabin==='economy'?'eco':f.cabin==='business'?'biz':'fst';
+
+  const siteLinks=BSITES.map(s=>{
+    const q=encodeURIComponent(`${f.flightNumber} ${f.origin} ${f.destination} ${dep.toDateString()}`);
+    return`<a class="bsite" href="${s.u}/?q=${q}" target="_blank" rel="noopener">
+      <span class="bs-name">${s.n}</span>
+      <span class="bs-note">Compare →</span>
+    </a>`;
+  }).join('');
+
+  document.getElementById('detail-wrap').innerHTML=`
+    <div class="detail">
+      <div class="dg">
+        <div class="dsec">
+          <h4>Flight Details</h4>
+          <div class="dr">Airline <span>${f.airline}</span></div>
+          <div class="dr">Flight No. <span>${f.flightNumber}</span></div>
+          <div class="dr">Route <span>${f.origin} → ${f.destination}</span></div>
+          <div class="dr">Departure <span>${dep.toLocaleString('en',{weekday:'short',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})}</span></div>
+          <div class="dr">Arrival <span>${arr.toLocaleString('en',{weekday:'short',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})}</span></div>
+          <div class="dr">Duration <span>${fmtDur(f.duration)}</span></div>
+          <div class="dr">Cabin <span><span class="cbadge ${cabC}" style="font-size:.5rem;padding:.12rem .4rem">${f.cabin}</span></span></div>
+        </div>
+        <div class="dsec">
+          <h4>Pricing &amp; Availability</h4>
+          <div class="dr">Price per seat <span>${f.priceEth.toFixed(4)} ETH (~$${Math.round(f.priceEth*ethUsd).toLocaleString()})</span></div>
+          <div class="dr">Seats left <span>${f.seatsTotal-f.seatsBooked} / ${f.seatsTotal}</span></div>
+          <div class="dr">Platform fee <span>2% (on-chain only)</span></div>
+          <div class="dr">Cancellation <span>80% refund if &gt;24h before</span></div>
+          <div class="dr">Payment <span>ETH on Base network</span></div>
+        </div>
+      </div>
+
+      <div class="seat-row">
+        <span class="seat-lbl">Seats</span>
+        <div class="seat-ctrl">
+          <button class="sc-btn" onclick="adjSeats(-1)">−</button>
+          <span class="sc-num" id="sc-num">1</span>
+          <button class="sc-btn" onclick="adjSeats(1)">+</button>
+        </div>
+        <span style="font-size:.72rem;color:var(--muted);margin-left:.75rem" id="sc-total">
+          Total: ${f.priceEth.toFixed(4)} ETH
+        </span>
+      </div>
+
+      <div class="bsites-title">Compare &amp; book via external sites (no wallet needed)</div>
+      <div class="bsites">${siteLinks}</div>
+
+      <button class="chain-book-btn" id="chain-bk-btn" onclick="bookOnChain(${f.id})">
+        ⬡ Book On-Chain via Base · ${f.priceEth.toFixed(4)} ETH
+      </button>
+    </div>`;
+
+  document.getElementById('detail-wrap').scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+
+function closeDetail(){
+  selFlight=null;
+  document.querySelectorAll('.fc').forEach(c=>c.classList.remove('sel'));
+  document.getElementById('detail-wrap').innerHTML='';
+}
+
+function adjSeats(d){
+  if(!selFlight) return;
+  selSeats=Math.max(1,Math.min(9,Math.min(selFlight.seatsTotal-selFlight.seatsBooked,selSeats+d)));
+  document.getElementById('sc-num').textContent=selSeats;
+  const tot=(selFlight.priceEth*selSeats).toFixed(4);
+  document.getElementById('sc-total').textContent='Total: '+tot+' ETH';
+  document.getElementById('chain-bk-btn').textContent=`⬡ Book On-Chain via Base · ${tot} ETH`;
+}
+
+// ═══════════════════════════════════════════════════════
+//  BOOK ON-CHAIN
+// ═══════════════════════════════════════════════════════
+async function bookOnChain(flightId){
+  if(!walletAddr){ showToast('Connect wallet first','inf'); await connectWallet(); return; }
+  if(!contract||!CONTRACT_ADDR){ showToast('Deploy the contract first — use external sites above for now','inf'); return; }
+  const f=allFlights.find(x=>x.id===flightId); if(!f) return;
+  const btn=document.getElementById('chain-bk-btn');
+  btn.disabled=true; btn.textContent='Confirm in MetaMask…';
+  try{
+    const val=ethers.parseEther((f.priceEth*selSeats).toFixed(18));
+    showTxBar('pending','Confirm booking in MetaMask…');
+    const tx=await contract.book(flightId,selSeats,{value:val});
+    showTxBar('pending','Booking submitted…');
+    document.getElementById('txlink').href=BASESCAN+'/tx/'+tx.hash;
+    document.getElementById('txlink').style.display='';
+    const receipt=await tx.wait();
+    showTxBar('ok','Booking confirmed on Base ✓');
+    document.getElementById('txlink').href=BASESCAN+'/tx/'+receipt.hash;
+    showToast(`✈ ${f.flightNumber} booked! ${selSeats} seat${selSeats>1?'s':''}. Check My Bookings.`,'ok');
+    closeDetail();
+    if(document.getElementById('tab-b').classList.contains('on')) loadMyBookings();
+  }catch(e){
+    showTxBar('error','Booking failed: '+(e.reason||e.message?.slice(0,50)));
+    btn.disabled=false; btn.textContent=`⬡ Book On-Chain · ${(f.priceEth*selSeats).toFixed(4)} ETH`;
+  }
+}
+
+// ═══════════════════════════════════════════════════════
+//  MY BOOKINGS
+// ═══════════════════════════════════════════════════════
+async function loadMyBookings(){
+  const el=document.getElementById('bk-list');
+  if(!contract||!walletAddr){
+    el.innerHTML='<div class="nores">Connect wallet to see your bookings<small>On-chain bookings appear here</small></div>'; return;
+  }
+  try{
+    const bks=await contract.getMyBookings();
+    if(!bks.length){ el.innerHTML='<div class="nores">No bookings yet<small>Search a flight and book on-chain</small></div>'; return; }
+    el.innerHTML=bks.map(b=>`
+      <div class="bkcard">
+        <span class="bkst ${b.confirmed?'bkst-ok':'bkst-no'}">${b.status}</span>
+        <div class="bkrt">
+          <div class="bkrt-t">Flight #${b.flightId}</div>
+          <div class="bkrt-m">${b.seats} seat${b.seats>1?'s':''} · ${b.cabin||b.bookingCabin||''} · ${new Date(Number(b.time||b.bookedAt||0)*1000).toLocaleDateString()}</div>
+        </div>
+        <div><div class="bkpr-v">${ethers.formatEther(b.paid||b.pricePaid||0n)} ETH</div></div>
+        ${b.status==='confirmed'?`<button class="cxbtn" onclick="cancelBk(${b.bookingId})">Cancel</button>`:''}
+      </div>`).join('');
+  }catch(e){ el.innerHTML='<div class="nores">Error loading bookings</div>'; }
+}
+
+async function cancelBk(id){
+  if(!confirm('Cancel? 80% refund if >24h before departure.')) return;
+  try{
+    showTxBar('pending','Submitting cancellation…');
+    const tx=await contract.cancelBooking(id);
+    await tx.wait();
+    showTxBar('ok','Cancelled · 80% refunded ✓');
+    showToast('Booking cancelled — 80% refund sent','ok');
+    loadMyBookings();
+  }catch(e){ showTxBar('error','Cancel failed: '+(e.reason||e.message?.slice(0,50))); }
+}
+
+// ═══════════════════════════════════════════════════════
+//  SEARCH HISTORY
+// ═══════════════════════════════════════════════════════
+async function loadSearchHistory(){
+  const el=document.getElementById('hist-list');
+  if(!contract||!walletAddr){
+    el.innerHTML='<div class="nores">Connect wallet to see your on-chain search history</div>'; return;
+  }
+  try{
+    const hist=await contract.getMySearches();
+    if(!hist.length){ el.innerHTML='<div class="nores">No search history yet<small>Every search is permanently recorded on-chain</small></div>'; return; }
+    el.innerHTML=`<div style="margin-bottom:1rem;font-size:.62rem;color:var(--muted);letter-spacing:.1em;text-transform:uppercase">${hist.length} searches recorded on Base</div>`+
+    hist.slice().reverse().map(h=>`
+      <div class="bkcard">
+        <span class="bkst bkst-ok">on-chain</span>
+        <div class="bkrt">
+          <div class="bkrt-t">${h.origin} → ${h.destination}</div>
+          <div class="bkrt-m">${new Date(Number(h.time||h.searchedAt||0)*1000).toLocaleString()} · ${h.found||h.resultsFound||0} results</div>
+        </div>
+        <div><div class="bkpr-v" style="font-size:.65rem;color:var(--sky)">Search #${h.sid||h.searchId}</div></div>
+        <a style="font-size:.58rem;color:var(--muted);text-decoration:underline" href="${BASESCAN}/address/${walletAddr}#internaltx" target="_blank">Basescan ↗</a>
+      </div>`).join('');
+  }catch{ el.innerHTML='<div class="nores">Error loading history</div>'; }
+}
+
+// ═══════════════════════════════════════════════════════
+//  TX BAR / TABS / TOAST / LOAD
+// ═══════════════════════════════════════════════════════
+function showTxBar(state,msg){
+  const bar=document.getElementById('txbar'),spin=document.getElementById('txspin'),txt=document.getElementById('txmsg');
+  bar.className='txbar show'+(state==='error'?' error':state==='pending'?' pending':'');
+  spin.style.display=state==='pending'?'':'none';
+  txt.textContent=msg;
+  if(state==='ok'||state==='error') setTimeout(()=>bar.classList.remove('show'),9000);
+}
+function showTab(t){
+  ['s','b','h'].forEach(id=>{ document.getElementById('tab-'+id).classList.toggle('on',id===t); });
+  document.getElementById('results-sec').style.display=t==='s'?'':'none';
+  document.getElementById('bk-sec').style.display=t==='b'?'':'none';
+  document.getElementById('hist-sec').style.display=t==='h'?'':'none';
+  if(t==='b') loadMyBookings();
+  if(t==='h') loadSearchHistory();
+}
+function setLoad(on){
+  document.getElementById('loader').style.display=on?'block':'none';
+  document.getElementById('sbtn').disabled=on;
+  if(on) document.getElementById('results-sec').style.display='none';
+}
+function showToast(msg,type='inf'){
+  const t=document.getElementById('toast');
+  t.textContent=msg; t.className='toast show '+type;
+  clearTimeout(t._t); t._t=setTimeout(()=>t.classList.remove('show'),4500);
+}
+document.getElementById('orig').addEventListener('keydown',e=>{if(e.key==='Enter')document.getElementById('dest').focus();});
+document.getElementById('dest').addEventListener('keydown',e=>{if(e.key==='Enter')document.getElementById('tdate').focus();});
+document.getElementById('tdate').addEventListener('keydown',e=>{if(e.key==='Enter')doSearch();});
+</script>
+</body>
+</html>
